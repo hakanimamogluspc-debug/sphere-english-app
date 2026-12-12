@@ -121,7 +121,16 @@ router.post("/chat", async (req: Request, res: Response) => {
       console.warn("[chatbot] help articles select fail (boş ile devam):", helpErr?.message);
     }
 
-    const systemPrompt = `${buildSystemPrompt(faqs, helpArticles)}\n\n${await getLiveEbookCatalog()}`;
+    // Ziyaretçinin bulunduğu sayfa (yalnızca kendi sitemizin yolu; sorgu parametreleri alınmaz)
+    let pageContext = "";
+    try {
+      const u = new URL(String(pageUrl ?? ""));
+      if (/(^|\.)sphereenglish\.com$/i.test(u.hostname)) {
+        pageContext = `\n\n# ZİYARETÇİNİN BULUNDUĞU SAYFA\n${u.pathname.slice(0, 200)}`;
+      }
+    } catch { /* adres yoksa bağlam eklenmez */ }
+
+    const systemPrompt = `${buildSystemPrompt(faqs, helpArticles)}\n\n${await getLiveEbookCatalog()}${pageContext}`;
 
     // OpenAI'e gönder (sadece son N mesajı tut)
     const recentMessages = messages.slice(-MAX_HISTORY_MESSAGES);
