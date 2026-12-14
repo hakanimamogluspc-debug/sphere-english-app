@@ -173,6 +173,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       { name: 'Pazarlama',           href: '',                                icon: TrendingUp,    isSectionHeader: true },
       { name: 'Pazarlama & E-posta', href: '/admin/marketing',                icon: TrendingUp },
       { name: 'Mail Şablonları',     href: '/admin/mail-sablonlari',          icon: Mail },
+      { name: 'Blog Yazıları',       href: '/admin/blog',                     icon: Newspaper },
       { name: 'Medya Kütüphanesi',   href: '/admin/medya',                    icon: FolderOpen },
       { name: 'Site Pop-up\'ları',   href: '/admin/popuplar',                 icon: Megaphone },
       { name: 'Ana Sayfa Banner\'ları', href: '/admin/ana-sayfa-bannerlari',  icon: Megaphone },

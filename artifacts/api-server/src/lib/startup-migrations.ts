@@ -1328,6 +1328,23 @@ export async function runStartupMigrations() {
       UNIQUE (user_id, ebook_id)
     )`,
     `CREATE INDEX IF NOT EXISTS ebook_grants_ebook_idx ON ebook_grants(ebook_id)`,
+    // Blog yazıları: uygulama yönetici panelinden yazılır, www/blog'da yayımlanır (içerik Markdown).
+    `CREATE TABLE IF NOT EXISTS blog_posts (
+      id SERIAL PRIMARY KEY,
+      slug VARCHAR(200) NOT NULL UNIQUE,
+      title VARCHAR(200) NOT NULL,
+      summary VARCHAR(400) NOT NULL,
+      category VARCHAR(40) NOT NULL DEFAULT 'İngilizce',
+      status VARCHAR(20) NOT NULL DEFAULT 'draft',
+      author VARCHAR(120) NOT NULL DEFAULT 'Sphere English',
+      cover_url TEXT,
+      content_md TEXT NOT NULL,
+      published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS blog_posts_published_idx ON blog_posts(status, published_at DESC)`,
     `ALTER TABLE ebook_purchases ADD COLUMN IF NOT EXISTS campaign_id INTEGER REFERENCES campaigns(id) ON DELETE SET NULL`,
     `ALTER TABLE ebook_purchases ADD COLUMN IF NOT EXISTS campaign_discount_kurus BIGINT`,
     `ALTER TABLE course_orders ADD COLUMN IF NOT EXISTS campaign_id INTEGER REFERENCES campaigns(id) ON DELETE SET NULL`,
