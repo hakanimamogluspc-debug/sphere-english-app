@@ -24,10 +24,21 @@ async function apiFetch(path: string, opts: RequestInit = {}) {
 interface Post {
   id: number; slug: string; title: string; summary: string; category: string; status: "draft" | "published";
   author: string; coverUrl: string | null; publishedAt: string; updatedAt: string; content?: string;
+  seoTitle?: string | null; seoDescription?: string | null;
 }
 type Draft = Partial<Post> & { content: string };
-const EMPTY: Draft = { title: "", slug: "", summary: "", category: "İngilizce", status: "draft", author: "Sphere English", coverUrl: "", content: "" };
+const EMPTY: Draft = { title: "", slug: "", summary: "", category: "İngilizce", status: "draft", author: "Sphere English", coverUrl: "", content: "", seoTitle: "", seoDescription: "" };
 const toLocal = (iso?: string) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
+
+function lastSegment(v: string): string {
+  const s = v.trim().replace(/[?#].*$/, "").replace(/\/+$/, "");
+  return s.includes("/") ? s.slice(s.lastIndexOf("/") + 1) : s;
+}
+function slugify(input: string): string {
+  const map: Record<string, string> = { ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u", â: "a", î: "i", û: "u" };
+  return input.toLocaleLowerCase("tr-TR").replace(/[çğıöşüâîû]/g, (c) => map[c] ?? c)
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+}
 
 // ─── Önizleme: sitedeki görünüme yakın, basit Markdown çevirici ─────────────
 function inline(text: string, key: string): ReactNode[] {
@@ -163,6 +174,10 @@ function Editor({ initial, categories, onClose, onSaved }: { initial: Draft; cat
   const ta = useRef<HTMLTextAreaElement>(null);
   const set = (p: Partial<Draft>) => setF((x) => ({ ...x, ...p }));
   const inp = "w-full px-3 py-2 rounded-lg border border-slate-200 text-sm outline-none focus:border-[#13a9e0]";
+  // Sitede kullanılacak adres: tam bağlantı yapıştırıldıysa son parça; boşsa başlıktan üretilir (sunucu ile aynı kural)
+  const slugPreview = slugify(lastSegment(f.slug ?? "") || f.title || "");
+  const metaTitle = (f.seoTitle ?? "").trim() || (f.title ?? "");
+  const metaDesc = (f.seoDescription ?? "").trim() || (f.summary ?? "");
 
   /** Seçili metni sarar ya da imlecin olduğu yere örnek ekler */
   function wrap(before: string, after: string, sample: string) {
@@ -188,6 +203,7 @@ function Editor({ initial, categories, onClose, onSaved }: { initial: Draft; cat
       const body = {
         title: f.title, slug: f.slug, summary: f.summary, category: f.category, author: f.author,
         coverUrl: f.coverUrl ?? "", content: f.content, status: status ?? f.status ?? "draft",
+        seoTitle: f.seoTitle ?? "", seoDescription: f.seoDescription ?? "",
         ...(f.publishedAt ? { publishedAt: f.publishedAt } : {}),
       };
       await apiFetch(f.id ? `/admin/blog-posts/${f.id}` : "/admin/blog-posts", { method: f.id ? "PATCH" : "POST", body: JSON.stringify(body) });
@@ -224,7 +240,8 @@ function Editor({ initial, categories, onClose, onSaved }: { initial: Draft; cat
         <div className="grid sm:grid-cols-2 gap-3">
           <div>
             <label className="text-xs font-bold text-slate-500">Adres (boş bırakılırsa başlıktan üretilir)</label>
-            <input className={inp} maxLength={120} value={f.slug ?? ""} onChange={(e) => set({ slug: e.target.value })} placeholder="ingilizce-toplantida-soz-almak" />
+            <input className={inp} maxLength={300} value={f.slug ?? ""} onChange={(e) => set({ slug: e.target.value })} placeholder="ingilizce-toplantida-soz-almak" />
+            <p className="text-[11px] text-slate-400 mt-0.5 truncate">Sitede: sphereenglish.com/blog/{slugPreview || "…"}</p>
           </div>
           <div>
             <label className="text-xs font-bold text-slate-500">Kategori</label>
@@ -250,6 +267,30 @@ function Editor({ initial, categories, onClose, onSaved }: { initial: Draft; cat
           <div>
             <label className="text-xs font-bold text-slate-500">Kapak görseli bağlantısı</label>
             <input className={inp} maxLength={500} value={f.coverUrl ?? ""} onChange={(e) => set({ coverUrl: e.target.value })} placeholder="Medya Kütüphanesi'nden https://…" />
+          </div>
+        </div>
+
+        {/* SEO */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+          <div>
+            <div className="text-sm font-bold text-[#1e3a6e]">SEO (Google'da görünüm)</div>
+            <p className="text-[11px] text-slate-500">Boş bırakırsan başlık ve özet kullanılır. Sitede başlığın sonuna "| Sphere English" eklenebilir.</p>
+          </div>
+          <div>
+            <label className="text-xs font-bold text-slate-500">Meta başlık</label>
+            <input className={inp} maxLength={120} value={f.seoTitle ?? ""} onChange={(e) => set({ seoTitle: e.target.value })} placeholder={f.title || "Arama sonucunda görünecek başlık"} />
+            <p className={`text-[11px] mt-0.5 ${metaTitle.length > 60 ? "text-amber-600" : "text-slate-400"}`}>{metaTitle.length} karakter · 50–60 idealdir, uzunu Google'da kesilir.</p>
+          </div>
+          <div>
+            <label className="text-xs font-bold text-slate-500">Meta açıklama</label>
+            <textarea rows={2} maxLength={300} className={inp} value={f.seoDescription ?? ""} onChange={(e) => set({ seoDescription: e.target.value })} placeholder={f.summary || "Arama sonucunda başlığın altında görünecek açıklama"} />
+            <p className={`text-[11px] mt-0.5 ${metaDesc.length > 160 ? "text-amber-600" : "text-slate-400"}`}>{metaDesc.length} karakter · 150–160 idealdir.</p>
+          </div>
+          <div className="rounded-lg bg-white border border-slate-200 p-3">
+            <div className="text-[11px] text-slate-400 mb-1">Önizleme</div>
+            <div className="text-[12px] text-slate-600 truncate">www.sphereenglish.com › blog › {slugPreview || "…"}</div>
+            <div className="text-[17px] leading-snug text-[#1a0dab] truncate">{metaTitle || "Başlık"}</div>
+            <div className="text-[13px] text-slate-600 line-clamp-2">{metaDesc || "Açıklama"}</div>
           </div>
         </div>
 

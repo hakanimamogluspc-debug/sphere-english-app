@@ -1348,6 +1348,9 @@ export async function runStartupMigrations() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     `CREATE INDEX IF NOT EXISTS blog_posts_published_idx ON blog_posts(status, published_at DESC)`,
+    // SEO: arama sonucunda görünecek başlık ve açıklama (boşsa başlık ve özet kullanılır)
+    `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS seo_title VARCHAR(120)`,
+    `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS seo_description VARCHAR(300)`,
     `ALTER TABLE ebook_purchases ADD COLUMN IF NOT EXISTS campaign_id INTEGER REFERENCES campaigns(id) ON DELETE SET NULL`,
     `ALTER TABLE ebook_purchases ADD COLUMN IF NOT EXISTS campaign_discount_kurus BIGINT`,
     `ALTER TABLE course_orders ADD COLUMN IF NOT EXISTS campaign_id INTEGER REFERENCES campaigns(id) ON DELETE SET NULL`,

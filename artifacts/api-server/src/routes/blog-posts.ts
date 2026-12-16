@@ -37,6 +37,7 @@ function mapRow(r: any, withContent: boolean) {
   return {
     id: r.id, slug: r.slug, title: r.title, summary: r.summary, category: r.category, status: r.status,
     author: r.author, coverUrl: r.cover_url, publishedAt: r.published_at, updatedAt: r.updated_at,
+    seoTitle: r.seo_title ?? null, seoDescription: r.seo_description ?? null,
     ...(withContent ? { content: r.content_md } : {}),
   };
 }
@@ -44,7 +45,7 @@ function mapRow(r: any, withContent: boolean) {
 // ─── Herkese açık ────────────────────────────────────────────────────────
 router.get("/blog-posts", async (_req: Request, res: Response) => {
   const r = await pool.query(
-    `SELECT id, slug, title, summary, category, status, author, cover_url, published_at, updated_at
+    `SELECT id, slug, title, summary, category, status, author, cover_url, published_at, updated_at, seo_title, seo_description
        FROM blog_posts
       WHERE status = 'published' AND published_at <= NOW()
       ORDER BY published_at DESC, id DESC`,
@@ -74,7 +75,10 @@ function parse(b: any, partial: boolean): { v: Record<string, unknown> } | { err
     v.title = t;
   }
   if (!partial || b.slug !== undefined) {
-    const s = slugify(str(b.slug, 200) || str(b.title, 200));
+    // Adres alanına tam bağlantı yapıştırılırsa (https://…/blog/yazi-adresi) yalnızca son parça alınır
+    const rawSlug = str(b.slug, 300).replace(/[?#].*$/, "").replace(/\/+$/, "");
+    const lastPart = rawSlug.includes("/") ? rawSlug.slice(rawSlug.lastIndexOf("/") + 1) : rawSlug;
+    const s = slugify(lastPart || str(b.title, 200));
     if (!s) return { error: "Adres (slug) üretilemedi; başlık ya da slug girin" };
     v.slug = s;
   }
@@ -97,6 +101,9 @@ function parse(b: any, partial: boolean): { v: Record<string, unknown> } | { err
     if (!(STATUSES as readonly string[]).includes(b.status)) return { error: "Durum geçersiz" };
     v.status = b.status;
   }
+  // SEO: boş bırakılırsa sitede başlık ve özet kullanılır
+  if (b.seoTitle !== undefined) v.seo_title = str(b.seoTitle, 120) || null;
+  if (b.seoDescription !== undefined) v.seo_description = str(b.seoDescription, 300) || null;
   if (b.author !== undefined) v.author = str(b.author, 120) || "Sphere English";
   if (b.coverUrl !== undefined) {
     const u = str(b.coverUrl, 500);
@@ -113,7 +120,7 @@ function parse(b: any, partial: boolean): { v: Record<string, unknown> } | { err
 
 router.get("/admin/blog-posts", authMiddleware, adminOnly, async (_req: AuthRequest, res: Response) => {
   const r = await pool.query(
-    `SELECT id, slug, title, summary, category, status, author, cover_url, published_at, updated_at
+    `SELECT id, slug, title, summary, category, status, author, cover_url, published_at, updated_at, seo_title, seo_description
        FROM blog_posts ORDER BY published_at DESC, id DESC`,
   );
   res.json({ posts: r.rows.map((x: any) => mapRow(x, false)), categories: BLOG_CATEGORIES });
