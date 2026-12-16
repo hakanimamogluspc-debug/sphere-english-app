@@ -24,6 +24,7 @@ import { usersTable } from "@workspace/db/schema";
 import { authMiddleware } from "../middlewares/auth.js";
 import { sendEmail } from "../lib/email.js";
 import { notifyNewDemoBooking } from "../lib/admin-notifications.js";
+import { sanitizeDemoProfile, type DemoProfile } from "../lib/demo-profile.js";
 
 const router = Router();
 
@@ -217,6 +218,9 @@ router.post("/demo/book", async (req: Request, res: Response) => {
     const {
       date, time, name, email, phone, company, message,
     } = (req.body ?? {}) as any;
+    // Takvim öncesi kısa ihtiyaç formu (isteğe bağlı: eski form / başka istemci profilsiz gönderebilir)
+    const profile = sanitizeDemoProfile((req.body ?? {}).profile);
+    const consentAt = (req.body ?? {}).kvkkConsent === true ? new Date().toISOString() : null;
 
     if (!isValidDate(String(date ?? ""))) return res.status(400).json({ error: "date geçersiz" });
     if (!/^\d{2}:\d{2}$/.test(String(time ?? ""))) return res.status(400).json({ error: "time geçersiz (HH:MM)" });
@@ -249,13 +253,16 @@ router.post("/demo/book", async (req: Request, res: Response) => {
     const insertRes = await db.execute(sql`
       INSERT INTO demo_bookings (
         booking_date, start_time, end_time, duration_min,
-        customer_name, customer_email, customer_phone, customer_company, message
+        customer_name, customer_email, customer_phone, customer_company, message,
+        profile, kvkk_consent_at
       ) VALUES (
         ${date}::DATE, ${time}::TIME, ${endTime}::TIME, ${SLOT_MINUTES},
         ${cleanName}, ${cleanEmail},
         ${(phone && String(phone).trim()) || null},
         ${(company && String(company).trim()) || null},
-        ${(message && String(message).trim()) || null}
+        ${(message && String(message).trim()) || null},
+        ${profile ? JSON.stringify(profile) : null}::JSONB,
+        ${consentAt}::TIMESTAMPTZ
       )
       RETURNING id
     `);
@@ -264,7 +271,7 @@ router.post("/demo/book", async (req: Request, res: Response) => {
     // Mail bildirimleri — fire-and-forget
     sendBookingConfirmationEmails({
       bookingId, date: String(date), time: String(time), endTime,
-      name: cleanName, email: cleanEmail, phone, company, message,
+      name: cleanName, email: cleanEmail, phone, company, message, profile,
     }).catch((e) => console.warn("[demo] mail hata:", e?.message));
 
     return res.json({
@@ -359,7 +366,7 @@ router.get("/admin/demo/bookings", authMiddleware, requireAdmin, async (req: Req
     const rows = await db.execute(sql`
       SELECT id, booking_date, start_time, end_time, duration_min,
              customer_name, customer_email, customer_phone, customer_company,
-             message, status, admin_notes, meeting_link, created_at, updated_at
+             message, status, admin_notes, meeting_link, profile, created_at, updated_at
       FROM demo_bookings
       ${where}
       ORDER BY booking_date DESC, start_time DESC
@@ -578,6 +585,7 @@ async function sendBookingConfirmationEmails(opts: {
   phone?: string;
   company?: string;
   message?: string;
+  profile?: DemoProfile | null;
 }) {
   const dateFmt = fmtDateTr(opts.date);
 
@@ -631,6 +639,7 @@ async function sendBookingConfirmationEmails(opts: {
     customerPhone: opts.phone ?? null,
     customerCompany: opts.company ?? null,
     message: opts.message ?? null,
+    profile: opts.profile ?? null,
   });
 }
 

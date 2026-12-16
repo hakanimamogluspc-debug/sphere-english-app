@@ -13,6 +13,7 @@
  */
 
 import { sendEmail } from "./email.js";
+import { hardestSituations, type DemoProfile } from "./demo-profile.js";
 import { captureException } from "./sentry.js";
 
 function getRecipients(): string[] {
@@ -330,6 +331,7 @@ export async function notifyNewDemoBooking(opts: {
   customerPhone?: string | null;
   customerCompany?: string | null;
   message?: string | null;
+  profile?: DemoProfile | null;
 }): Promise<void> {
   const url = `${getAppUrl()}/admin/demo`;
   const fields: Array<{ label: string; value: string }> = [
@@ -347,6 +349,18 @@ export async function notifyNewDemoBooking(opts: {
     });
   }
   if (opts.customerCompany) fields.push({ label: "Şirket", value: opts.customerCompany });
+  // Takvim öncesi doldurulan kısa ihtiyaç formu
+  const p = opts.profile;
+  if (p) {
+    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    if (p.title) fields.push({ label: "Unvan", value: esc(p.title) });
+    if (p.sector) fields.push({ label: "Sektör", value: esc(p.sector) });
+    if (p.frequency) fields.push({ label: "İngilizce kullanımı", value: esc(p.frequency) });
+    if (p.level) fields.push({ label: "Seviye (kendi ifadesi)", value: esc(p.level) });
+    const hard = hardestSituations(p);
+    if (hard.length) fields.push({ label: "En çok zorlandıkları", value: esc(hard.join(", ")) });
+    if (p.goal) fields.push({ label: "3 aylık hedef", value: esc(p.goal) });
+  }
 
   const html = wrapHtml(
     "Yeni Demo Randevusu 📅",

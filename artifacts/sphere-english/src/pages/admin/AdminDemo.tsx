@@ -37,8 +37,26 @@ type Booking = {
   status: "confirmed" | "cancelled" | "completed";
   admin_notes: string | null;
   meeting_link: string | null;
+  /** Takvim öncesi doldurulan kısa ihtiyaç formu (eski ve panelden eklenen randevularda yoktur) */
+  profile?: DemoProfile | null;
   created_at: string;
 };
+
+type DemoProfile = {
+  title?: string; sector?: string; frequency?: string; level?: string; goal?: string;
+  ratings?: Record<string, number>;
+};
+// Puan: 1 = çok zorlanıyor, 5 = çok rahat. Sıra ve anahtarlar api-server lib/demo-profile.ts ile aynı.
+const DEMO_SITUATIONS: Array<[string, string]> = [
+  ["email", "E-posta yazma"], ["phone", "Telefon görüşmesi"], ["video", "Video toplantı"],
+  ["problem", "Sorun / gecikme açıklama"], ["complaint", "Şikâyet yönetimi"], ["negotiation", "Pazarlık"],
+  ["documents", "Doküman / sözleşme okuma"], ["presentation", "Sunum"], ["smalltalk", "Small talk"],
+];
+function hardest(p: DemoProfile | null | undefined, limit = 2): string[] {
+  const r = p?.ratings ?? {};
+  return DEMO_SITUATIONS.filter(([k]) => r[k] !== undefined && r[k] <= 3)
+    .sort((a, b) => r[a[0]] - r[b[0]]).slice(0, limit).map(([, label]) => label);
+}
 
 type Availability = {
   day_of_week: number;
@@ -190,6 +208,18 @@ function BookingsTab() {
                   <td className="p-3">
                     <div className="font-medium text-gray-900">{b.customer_name}</div>
                     {b.customer_company && <div className="text-xs text-gray-500">{b.customer_company}</div>}
+                    {b.profile && (
+                      <div className="mt-1 text-[11px] text-gray-500">
+                        {[b.profile.title, b.profile.sector].filter(Boolean).join(" · ")}
+                        {hardest(b.profile).length > 0 && (
+                          <div className="mt-0.5 flex flex-wrap gap-1">
+                            {hardest(b.profile).map((h) => (
+                              <span key={h} className="rounded-full bg-orange-50 border border-orange-200 px-1.5 py-0.5 text-orange-700">{h}</span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </td>
                   <td className="p-3 text-xs">
                     <a href={`mailto:${b.customer_email}`} className="text-indigo-600 hover:underline block">{b.customer_email}</a>
@@ -326,6 +356,8 @@ function BookingDetailModal({ booking, onClose, onChanged }: { booking: Booking;
             )}
           </div>
 
+          <ProfileCard profile={booking.profile} />
+
           <div className="border-t pt-4 space-y-3">
             <div>
               <label className="text-xs font-semibold text-gray-500 mb-1 block">Durum</label>
@@ -377,6 +409,54 @@ function BookingDetailModal({ booking, onClose, onChanged }: { booking: Booking;
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return <div className="text-sm"><span className="text-gray-500">{label}:</span> <span className="text-gray-900">{value}</span></div>;
+}
+
+/** Ziyaretçinin takvimden önce doldurduğu ihtiyaç formu. Düşük puanlı (zorlandığı) durumlar turuncu görünür. */
+function ProfileCard({ profile }: { profile?: DemoProfile | null }) {
+  if (!profile) {
+    return <div className="rounded-lg border border-dashed border-gray-200 p-3 text-xs text-gray-400">Bu randevuda ihtiyaç formu yok (form eklenmeden önce alınmış ya da panelden eklenmiş).</div>;
+  }
+  const r = profile.ratings ?? {};
+  const rated = DEMO_SITUATIONS.filter(([k]) => r[k] !== undefined);
+  return (
+    <div className="rounded-lg border border-gray-200 p-4 space-y-3">
+      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">İhtiyaç formu</div>
+      <div className="space-y-1">
+        {profile.title && <Field label="Unvan" value={profile.title} />}
+        {profile.sector && <Field label="Sektör" value={profile.sector} />}
+        {profile.frequency && <Field label="İngilizce kullanımı" value={profile.frequency} />}
+        {profile.level && <Field label="Seviye (kendi ifadesi)" value={profile.level} />}
+      </div>
+      {rated.length > 0 && (
+        <div>
+          <div className="text-xs text-gray-500 mb-1.5">Durum puanları (1 çok zorlanıyor · 5 çok rahat)</div>
+          <div className="space-y-1.5">
+            {rated.map(([k, label]) => {
+              const low = r[k] <= 2;
+              return (
+                <div key={k} className="flex items-center gap-2 text-xs">
+                  <span className="w-44 shrink-0 text-gray-700">{label}</span>
+                  <div className="h-2 flex-1 rounded-full bg-gray-100 overflow-hidden">
+                    <div className={`h-full rounded-full ${low ? "bg-orange-400" : "bg-sky-500"}`} style={{ width: `${r[k] * 20}%` }} />
+                  </div>
+                  <span className={`w-4 text-right font-semibold ${low ? "text-orange-600" : "text-gray-700"}`}>{r[k]}</span>
+                </div>
+              );
+            })}
+          </div>
+          {rated.length < DEMO_SITUATIONS.length && (
+            <div className="mt-1.5 text-[11px] text-gray-400">Puanlamadığı durumlar: {DEMO_SITUATIONS.filter(([k]) => r[k] === undefined).map(([, l]) => l).join(", ")}</div>
+          )}
+        </div>
+      )}
+      {profile.goal && (
+        <div className="rounded border-l-4 border-sky-500 bg-gray-50 p-3">
+          <div className="text-xs font-semibold text-gray-500 mb-1">3 ay sonraki hedefi</div>
+          <div className="text-sm text-gray-700">{profile.goal}</div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 // ─── TAB 2: Mesai Saatleri ────────────────────────────────────────────
@@ -1012,6 +1092,7 @@ function SlotActionModal({
             {slot.booking.message && (
               <div className="rounded border-l-4 border-indigo-500 bg-gray-50 p-3 text-sm">{slot.booking.message}</div>
             )}
+            <ProfileCard profile={slot.booking.profile} />
             {slot.booking.admin_notes && (
               <div className="rounded bg-yellow-50 border border-yellow-200 p-2 text-xs text-yellow-900">
                 <strong>Dahili not:</strong> {slot.booking.admin_notes}

@@ -688,6 +688,9 @@ export async function runStartupMigrations() {
        WHERE status = 'confirmed'`,
     `CREATE INDEX IF NOT EXISTS demo_bookings_date_idx ON demo_bookings(booking_date DESC)`,
     `CREATE INDEX IF NOT EXISTS demo_bookings_email_idx ON demo_bookings(customer_email)`,
+    // Takvim öncesi kısa ihtiyaç formu yanıtları (unvan, sektör, durum puanları, seviye, hedef) + KVKK onay zamanı
+    `ALTER TABLE demo_bookings ADD COLUMN IF NOT EXISTS profile JSONB`,
+    `ALTER TABLE demo_bookings ADD COLUMN IF NOT EXISTS kvkk_consent_at TIMESTAMPTZ`,
 
     // Mevcut source_id INTEGER kolonunu BIGINT'e migrate et (Date.now() timestamp'leri INTEGER max'ı aşıyor)
     `DO $$ BEGIN
