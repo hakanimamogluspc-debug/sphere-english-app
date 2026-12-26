@@ -99,6 +99,8 @@ const MODULE_LABELS: Record<string, string> = {
   career: "Kariyer",
   watch_listen: "İzle & Dinle",
   my_ebooks: "Kitaplarım (okuma + pratik)",
+  homework: "Ödevlerim",
+  teacher_homework: "Ödevler (eğitmen)",
   ebook_activate: "Kitaplarını Aç (hesap açma)",
   courses: "Kurslar",
   live_class: "Canlı Dersler",

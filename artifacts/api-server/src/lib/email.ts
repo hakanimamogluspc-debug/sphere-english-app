@@ -43,7 +43,10 @@ export function applyTemplateVars(html: string, vars: Record<string, string>): s
   );
 }
 
-export async function sendEmail(to: string, subject: string, html: string): Promise<{ ok: boolean; error?: string }> {
+/** E-posta eki (ör. doldurulmuş ödev PDF'i) */
+export interface EmailAttachment { filename: string; content: Buffer }
+
+export async function sendEmail(to: string, subject: string, html: string, attachments?: EmailAttachment[]): Promise<{ ok: boolean; error?: string }> {
   // Staging: yalnızca izin listesindeki adreslere gönder; gerisini logla.
   // Canlıdan kopyalanan DB'deki gerçek müşterilere test maili gitmesin.
   if (isStaging()) {
@@ -61,7 +64,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
   const resend = getResend();
   if (resend) {
     try {
-      const { error } = await resend.emails.send({ from, to, subject, html });
+      const { error } = await resend.emails.send({ from, to, subject, html, ...(attachments?.length ? { attachments } : {}) });
       if (error) return { ok: false, error: error.message };
       return { ok: true };
     } catch (e: any) {
@@ -73,7 +76,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
   const transporter = createEmailTransporter();
   if (!transporter) return { ok: false, error: "E-posta yapılandırılmamış (RESEND_API_KEY veya SMTP eksik)" };
   try {
-    await transporter.sendMail({ from, to, subject, html });
+    await transporter.sendMail({ from, to, subject, html, ...(attachments?.length ? { attachments } : {}) });
     return { ok: true };
   } catch (e: any) {
     console.error("sendEmail SMTP error:", e?.message || e);

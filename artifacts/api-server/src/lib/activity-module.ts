@@ -103,6 +103,8 @@ const MODULE_PREFIXES: ReadonlyArray<{ prefix: string; module: string }> = [
   // ─── Kitaplarım (e-kitap alıcıları) — en uzun önek kazanır ────
   { prefix: "/kitaplarim/etkinlestir",      module: "ebook_activate" },
   { prefix: "/kitaplarim",                  module: "my_ebooks" },
+  { prefix: "/student/homework",            module: "homework" },
+  { prefix: "/teacher/homework",            module: "teacher_homework" },
 
   // ─── Daha önce "general"a düşen sayfalar ───────────────────
   { prefix: "/student/vocab-hub",           module: "vocab_hub" },

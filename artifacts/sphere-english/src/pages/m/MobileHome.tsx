@@ -11,6 +11,7 @@ import {
 import { ArrowRight, Volume2 } from "lucide-react";
 import MobileGuidedJourneyCard from "@/components/journey/MobileGuidedJourneyCard";
 import MyBooksCard from "@/components/mobile/MyBooksCard";
+import MyHomeworkCard from "@/components/mobile/MyHomeworkCard";
 
 /**
  * Mobil Ana Sayfa — /m/anasayfa
@@ -240,6 +241,9 @@ export default function MobileHome() {
 
         {/* Kitaplarım — yalnızca kitabı olan kullanıcıda görünür */}
         <div style={{ marginTop: 14 }}><MyBooksCard /></div>
+
+        {/* Ödevlerim — yalnızca eğitmeni ödev vermiş öğrencide görünür */}
+        <MyHomeworkCard />
 
         {/* 7 Günlük Başlangıç Planı */}
         <MobileGuidedJourneyCard />

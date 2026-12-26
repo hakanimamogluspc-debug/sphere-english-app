@@ -34,6 +34,7 @@ Entegrasyon testleri: Express uygulaması **gerçek bir Postgres**'e karşı, HT
 | `marketing-leads.test.ts` | Pazarlama → Leads: tüm kaynaklar (iletişim, bülten, haberdar ol, B2B…) tek listede, aynı e-posta tek satır + kaynaklar, kaynak filtresi, B2B durum/not güncelleme |
 | `bot-reply-text.test.ts` | Bot cevabı yarıda kesilirse yarım link ve tamamlanmamış cümle atılır |
 | `demo-profile.test.ts` | Demo randevusu öncesi ihtiyaç formu: geçersiz seçenek/puan ayıklama, boş gövde, metin sınırı, en çok zorlandığı durumların sıralaması |
+| `homework.test.ts` | Ödevler: yapay zekâdan gelen formun temizlenmesi, öğrenci cevaplarının forma göre ayıklanması, cevaplanmamış soru tespiti, PDF doğrulama, doldurulmuş ödev belgesinin içeriği |
 | `entitlement.test.ts` | otomatik deneme süresi, süresi geçmiş deneme, aktif abonelik, lazy expiry (past_due / expired), iptal-ama-dönem-sürüyor |
 
 ## Yerelde çalıştırma (Docker yoksa — sunucudaki test DB + SSH tüneli)

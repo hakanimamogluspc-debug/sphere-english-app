@@ -1348,6 +1348,38 @@ export async function runStartupMigrations() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     `CREATE INDEX IF NOT EXISTS blog_posts_published_idx ON blog_posts(status, published_at DESC)`,
+    // Ödevler: eğitmenin yüklediği PDF + yapay zekânın çıkardığı form; öğrenci başına atama, cevaplar ve değerlendirme
+    `CREATE TABLE IF NOT EXISTS homework (
+      id SERIAL PRIMARY KEY,
+      teacher_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      title VARCHAR(200) NOT NULL,
+      pdf_filename VARCHAR(255),
+      pdf_storage_key TEXT,
+      pdf_base64 TEXT,
+      form JSONB,
+      status VARCHAR(20) NOT NULL DEFAULT 'processing',
+      error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS homework_teacher_idx ON homework(teacher_id, created_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS homework_assignments (
+      id SERIAL PRIMARY KEY,
+      homework_id INTEGER NOT NULL REFERENCES homework(id) ON DELETE CASCADE,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      status VARCHAR(20) NOT NULL DEFAULT 'assigned',
+      answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+      submitted_at TIMESTAMPTZ,
+      feedback TEXT,
+      score INTEGER,
+      graded_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (homework_id, student_id)
+    )`,
+    `CREATE INDEX IF NOT EXISTS homework_assignments_student_idx ON homework_assignments(student_id, created_at DESC)`,
+    // Yarıda kalan çevirme (sunucu yeniden başlarsa) sonsuza dek "çevriliyor" görünmesin
+    `UPDATE homework SET status = 'failed', error = 'Sunucu yeniden başlatıldı; "Yeniden dene" ile tekrar çevirin.' WHERE status = 'processing'`,
     // SEO: arama sonucunda görünecek başlık ve açıklama (boşsa başlık ve özet kullanılır)
     `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS seo_title VARCHAR(120)`,
     `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS seo_description VARCHAR(300)`,

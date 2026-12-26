@@ -76,6 +76,8 @@ const ROUTE_TITLES: RouteTitleEntry[] = [
   { prefix: '/admin/kitap-pratikleri', title: 'Kitap Pratikleri — Admin' },
   { prefix: '/admin/kitap-tanimla', title: 'E-Kitap Tanımlama — Admin' },
   { prefix: '/admin/blog', title: 'Blog Yazıları — Admin' },
+  { prefix: '/teacher/homework', title: 'Ödevler — Eğitmen' },
+  { prefix: '/student/homework', title: 'Ödevlerim' },
   { prefix: '/admin/kampanyalar', title: 'Kampanyalar — Admin' },
   { prefix: '/admin/ana-sayfa-bannerlari', title: "Ana Sayfa Banner'ları — Admin" },
   { prefix: '/admin/marketing', title: 'Pazarlama — Admin' },

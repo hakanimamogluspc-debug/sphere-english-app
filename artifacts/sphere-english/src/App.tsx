@@ -73,6 +73,8 @@ const AdminPopups  = lazy(() => import("./pages/admin/AdminPopups"));
 const AdminEbookPractice = lazy(() => import("./pages/admin/AdminEbookPractice"));
 const AdminEbookGrants = lazy(() => import("./pages/admin/AdminEbookGrants"));
 const AdminBlog = lazy(() => import("./pages/admin/AdminBlog"));
+const TeacherHomework = lazy(() => import("./pages/teacher/TeacherHomework"));
+const StudentHomework = lazy(() => import("./pages/student/StudentHomework"));
 const AdminCampaigns = lazy(() => import("./pages/admin/AdminCampaigns"));
 const AdminHomeBanners = lazy(() => import("./pages/admin/AdminHomeBanners"));
 const AdminOutbound       = lazy(() => import("./pages/admin/Outbound"));
@@ -224,7 +226,7 @@ function ProtectedRoute({ component: Component, allowedRoles, skipPlacementCheck
 
   // Kitaplarım: e-kitap alıcısı karşılama/seviye testine zorlanmadan kitaplarına ulaşır.
   // (Router'daki istisna tek başına yetmiyordu; bu bileşen de aynı yönlendirmeyi yapıyordu.)
-  const isLibrary = location.startsWith("/kitaplarim");
+  const isLibrary = location.startsWith("/kitaplarim") || location.startsWith("/student/homework"); // kitap ve ödev: teste zorlamadan aç
 
   if (
     !skipPlacementCheck &&
@@ -307,6 +309,7 @@ function Router() {
     user?.onboardingCompleted !== true &&
     location !== "/onboarding" &&
     !location.startsWith("/kitaplarim") && // e-kitap alıcısı önce kitaplarını görsün
+    !location.startsWith("/student/homework") && // eğitmenin verdiği ödev
     !location.startsWith("/logout")
   ) {
     return <Redirect to="/onboarding" />;
@@ -324,6 +327,7 @@ function Router() {
     !location.startsWith("/student/level-exams") &&
     !location.startsWith("/profile") &&
     !location.startsWith("/kitaplarim") &&
+    !location.startsWith("/student/homework") &&
     !location.startsWith("/logout")
   ) {
     return <Redirect to="/placement-test" />;
@@ -366,6 +370,9 @@ function Router() {
         <Route path="/certificates"><LayoutWrapper component={Certificates} featureKey="student-certificates" /></Route>
         <Route path="/student/speaking-club"><LayoutWrapper component={StudentSpeakingClub} allowedRoles={['student']} featureKey="student-speaking-club" /></Route>
         <Route path="/student/materials"><LayoutWrapper component={StudentMaterials} allowedRoles={['student']} featureKey="student-materials" /></Route>
+        <Route path="/student/homework/:aid"><LayoutWrapper component={StudentHomework} allowedRoles={['student', 'admin', 'teacher']} /></Route>
+        <Route path="/student/homework"><LayoutWrapper component={StudentHomework} allowedRoles={['student', 'admin', 'teacher']} /></Route>
+        <Route path="/teacher/homework"><LayoutWrapper component={TeacherHomework} allowedRoles={['teacher', 'admin']} /></Route>
         {/* Abonelik kaldırıldı — öğrenci erişemez, admin panelinden /admin/subscriptions'a bakabilir */}
         <Route path="/student/subscription"><LayoutWrapper component={Subscription} allowedRoles={['admin']} /></Route>
         <Route path="/student/pronunciation-coach"><LayoutWrapper component={PronunciationCoachPro} allowedRoles={['student', 'admin']} featureKey="student-pronunciation-coach" /></Route>
