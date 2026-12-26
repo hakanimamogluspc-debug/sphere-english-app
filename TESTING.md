@@ -35,6 +35,7 @@ Entegrasyon testleri: Express uygulaması **gerçek bir Postgres**'e karşı, HT
 | `bot-reply-text.test.ts` | Bot cevabı yarıda kesilirse yarım link ve tamamlanmamış cümle atılır |
 | `demo-profile.test.ts` | Demo randevusu öncesi ihtiyaç formu: geçersiz seçenek/puan ayıklama, boş gövde, metin sınırı, en çok zorlandığı durumların sıralaması |
 | `homework.test.ts` | Ödevler: yapay zekâdan gelen formun temizlenmesi, öğrenci cevaplarının forma göre ayıklanması, cevaplanmamış soru tespiti, PDF doğrulama, doldurulmuş ödev belgesinin içeriği |
+| `lesson-logs.test.ts` | Ders günlüğü: ders kaydı doğrulama (tarih, süre, katılım durumu), boş not, kısmi güncelleme |
 | `entitlement.test.ts` | otomatik deneme süresi, süresi geçmiş deneme, aktif abonelik, lazy expiry (past_due / expired), iptal-ama-dönem-sürüyor |
 
 ## Yerelde çalıştırma (Docker yoksa — sunucudaki test DB + SSH tüneli)

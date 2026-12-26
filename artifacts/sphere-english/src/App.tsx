@@ -73,6 +73,7 @@ const AdminPopups  = lazy(() => import("./pages/admin/AdminPopups"));
 const AdminEbookPractice = lazy(() => import("./pages/admin/AdminEbookPractice"));
 const AdminEbookGrants = lazy(() => import("./pages/admin/AdminEbookGrants"));
 const AdminBlog = lazy(() => import("./pages/admin/AdminBlog"));
+const AdminLessonLogs = lazy(() => import("./pages/admin/AdminLessonLogs"));
 const TeacherHomework = lazy(() => import("./pages/teacher/TeacherHomework"));
 const StudentHomework = lazy(() => import("./pages/student/StudentHomework"));
 const AdminCampaigns = lazy(() => import("./pages/admin/AdminCampaigns"));
@@ -373,6 +374,7 @@ function Router() {
         <Route path="/student/homework/:aid"><LayoutWrapper component={StudentHomework} allowedRoles={['student', 'admin', 'teacher']} /></Route>
         <Route path="/student/homework"><LayoutWrapper component={StudentHomework} allowedRoles={['student', 'admin', 'teacher']} /></Route>
         <Route path="/teacher/homework"><LayoutWrapper component={TeacherHomework} allowedRoles={['teacher', 'admin']} /></Route>
+        <Route path="/admin/ders-gunlukleri"><LayoutWrapper component={AdminLessonLogs} allowedRoles={['admin']} /></Route>
         {/* Abonelik kaldırıldı — öğrenci erişemez, admin panelinden /admin/subscriptions'a bakabilir */}
         <Route path="/student/subscription"><LayoutWrapper component={Subscription} allowedRoles={['admin']} /></Route>
         <Route path="/student/pronunciation-coach"><LayoutWrapper component={PronunciationCoachPro} allowedRoles={['student', 'admin']} featureKey="student-pronunciation-coach" /></Route>

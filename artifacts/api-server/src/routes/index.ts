@@ -90,6 +90,7 @@ import adminEbookPracticeRouter from "./admin-ebook-practice";
 import adminEbookGrantsRouter from "./admin-ebook-grants";
 import blogPostsRouter from "./blog-posts";
 import homeworkRouter from "./homework";
+import lessonLogsRouter from "./lesson-logs";
 import campaignsRouter from "./campaigns";
 import homeBannersRouter from "./home-banners";
 import demoRouter from "./demo";
@@ -185,6 +186,7 @@ router.use(sitePopupsRouter); // www pop-up'ları + bülten (public + admin)
 router.use(myEbooksRouter); // Kitaplarım (e-kitap alıcısı ↔ hesap)
 router.use(myEbookPracticeRouter); // Kitaplarım → kartlar, mini test, AI koç
 router.use(blogPostsRouter); // Blog yazıları (admin + www için herkese açık liste)
+router.use(lessonLogsRouter); // Ders günlüğü: eğitmenin özel ders kayıtları (yalnızca eğitmen + yönetici görür)
 router.use(homeworkRouter); // Ödevler: eğitmen PDF yükler → form → öğrenci doldurur → eğitmene PDF + e-posta
 router.use(adminEbookGrantsRouter); // Admin: öğrenciye e-kitap tanımlama
 router.use(adminEbookPracticeRouter); // Kitap pratikleri: AI çıkarımı + admin onayı

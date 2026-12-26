@@ -1,5 +1,6 @@
 import { useParams, useLocation, Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
+import LessonLog from "@/components/teacher/LessonLog";
 import { Card, Badge } from "@/components/ui/core";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -177,6 +178,9 @@ export default function TeacherProgressDetail() {
           </div>
         </div>
       </Card>
+
+      {/* Ders günlüğü — eğitmenin özel notları (öğrenci göremez) */}
+      <LessonLog studentId={id} studentName={`${student.firstName} ${student.lastName}`} />
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

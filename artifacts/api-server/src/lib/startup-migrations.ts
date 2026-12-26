@@ -1348,6 +1348,30 @@ export async function runStartupMigrations() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     `CREATE INDEX IF NOT EXISTS blog_posts_published_idx ON blog_posts(status, published_at DESC)`,
+    // Ders günlüğü: eğitmenin canlı ders sonrası tuttuğu özel kayıtlar. Yalnızca yazan eğitmen ve yönetici görür.
+    `CREATE TABLE IF NOT EXISTS lesson_packages (
+      id SERIAL PRIMARY KEY,
+      teacher_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name VARCHAR(120) NOT NULL,
+      planned_lessons INTEGER,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS lesson_packages_student_idx ON lesson_packages(student_id, teacher_id)`,
+    `CREATE TABLE IF NOT EXISTS lesson_logs (
+      id SERIAL PRIMARY KEY,
+      teacher_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      package_id INTEGER REFERENCES lesson_packages(id) ON DELETE SET NULL,
+      lesson_date DATE NOT NULL,
+      duration_min INTEGER NOT NULL DEFAULT 45,
+      topic VARCHAR(200) NOT NULL DEFAULT '',
+      status VARCHAR(20) NOT NULL DEFAULT 'done',
+      note TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE INDEX IF NOT EXISTS lesson_logs_student_idx ON lesson_logs(student_id, teacher_id, lesson_date)`,
     // Ödevler: eğitmenin yüklediği PDF + yapay zekânın çıkardığı form; öğrenci başına atama, cevaplar ve değerlendirme
     `CREATE TABLE IF NOT EXISTS homework (
       id SERIAL PRIMARY KEY,

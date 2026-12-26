@@ -136,6 +136,8 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       { name: 'Quiz Yönetimi',       href: '/teacher/quizzes',                icon: FileQuestion },
       { name: 'Materyaller',         href: '/admin/materials',                icon: FolderOpen },
       { name: 'Canlı Dersler',       href: '/admin/live-classes',             icon: Video },
+      { name: 'Ders Günlükleri',     href: '/admin/ders-gunlukleri',          icon: Calendar },
+      { name: 'Ödevler',             href: '/teacher/homework',               icon: FileQuestion },
       { name: 'Speaking Club',       href: '/admin/speaking-club',            icon: Mic },
       { name: 'Demo Randevular',     href: '/admin/demo',                     icon: Calendar },
 
