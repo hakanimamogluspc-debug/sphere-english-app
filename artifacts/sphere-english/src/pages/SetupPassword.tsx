@@ -83,8 +83,10 @@ export default function SetupPassword() {
       if (data.token) {
         localStorage.setItem(TOKEN_KEY, data.token);
       }
-      // Dashboard'a yönlendir
-      setLocation("/student/dashboard");
+      // Panele yönlendir. Eskiden var olmayan "/student/dashboard" adresine gidiyordu (404).
+      // Tam sayfa yüklemesi: oturum bilgisi yeni token ile baştan okunur, rol ve cihaza göre doğru ekrana düşer.
+      const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+      window.location.assign(`${base}${data.token ? "/dashboard" : "/login"}`);
     } catch (e: any) {
       setFormError(e.message);
       setSubmitting(false);

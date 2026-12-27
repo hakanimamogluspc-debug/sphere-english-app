@@ -18,12 +18,16 @@ type FeatureSetting = { key: string; isEnabled: boolean; visibleTo: string[] };
 const CACHE_KEY = "sphere_feature_settings_cache";
 const CACHE_TTL_MS = 60_000; // 1 dk cache
 
-let inMemoryCache: { settings: FeatureSetting[]; fetchedAt: number } | null = null;
+// Önbellek oturuma bağlıdır: başka hesapla giriş yapılınca (aynı tarayıcıda admin → öğrenci) eski kayıt kullanılmaz.
+// Eskiden 5 dk'lık tarayıcı önbelleği hesap değişse de geçerli sayılıyordu; admin bir modülü açtıktan sonra
+// öğrenci menüde bağlantıyı görüyor ama sayfaya girince ana sayfaya atılıyordu.
+let inMemoryCache: { settings: FeatureSetting[]; fetchedAt: number; owner?: string } | null = null;
+const currentOwner = () => (typeof window !== "undefined" ? (localStorage.getItem("sphere_token") ?? "").slice(-16) : "");
 let inflight: Promise<FeatureSetting[]> | null = null;
 
 async function fetchSettings(): Promise<FeatureSetting[]> {
   // Cache hit
-  if (inMemoryCache && Date.now() - inMemoryCache.fetchedAt < CACHE_TTL_MS) {
+  if (inMemoryCache && inMemoryCache.owner === currentOwner() && Date.now() - inMemoryCache.fetchedAt < CACHE_TTL_MS) {
     return inMemoryCache.settings;
   }
   // Inflight guard
@@ -38,7 +42,7 @@ async function fetchSettings(): Promise<FeatureSetting[]> {
     .then(r => (r.ok ? r.json() : []))
     .then(d => {
       const arr = Array.isArray(d) ? d : [];
-      inMemoryCache = { settings: arr, fetchedAt: Date.now() };
+      inMemoryCache = { settings: arr, fetchedAt: Date.now(), owner: currentOwner() };
       try { localStorage.setItem(CACHE_KEY, JSON.stringify(inMemoryCache)); } catch {}
       return arr;
     })
@@ -51,12 +55,13 @@ async function fetchSettings(): Promise<FeatureSetting[]> {
 // LocalStorage'dan initial okuma (SSR/reload'da flash olmasın diye)
 function readCachedSync(): FeatureSetting[] | null {
   if (typeof window === "undefined") return null;
-  if (inMemoryCache) return inMemoryCache.settings;
+  const owner = currentOwner();
+  if (inMemoryCache && inMemoryCache.owner === owner && Date.now() - inMemoryCache.fetchedAt < CACHE_TTL_MS) return inMemoryCache.settings;
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && Array.isArray(parsed.settings) && Date.now() - parsed.fetchedAt < 5 * 60_000) {
+    if (parsed && Array.isArray(parsed.settings) && parsed.owner === owner && Date.now() - parsed.fetchedAt < CACHE_TTL_MS) {
       inMemoryCache = parsed;
       return parsed.settings;
     }
