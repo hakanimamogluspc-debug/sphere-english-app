@@ -15,11 +15,13 @@ export interface ResetMailOptions {
   resetUrl: string;
   /** Geçerlilik süresi (saat) — kullanıcıya gösterim */
   ttlHours: number;
+  /** Bağlantıyı kullanıcı istemedi, yönetici panelden gönderdi — giriş cümlesi buna göre değişir */
+  sentByAdmin?: boolean;
 }
 
 export async function sendPasswordResetMail(opts: ResetMailOptions): Promise<{ ok: boolean; error?: string }> {
   const greeting = opts.buyerName ? `Merhaba ${opts.buyerName},` : "Merhaba,";
-  const subject = "🔑 Sphere English — Şifre Sıfırlama Talebi";
+  const subject = opts.sentByAdmin ? "🔑 Sphere English — Şifre Belirleme Bağlantın" : "🔑 Sphere English — Şifre Sıfırlama Talebi";
 
   const html = `<!DOCTYPE html>
 <html lang="tr">
@@ -49,7 +51,9 @@ export async function sendPasswordResetMail(opts: ResetMailOptions): Promise<{ o
               ${greeting}
             </h1>
             <p style="margin:0 0 20px;font-size:15px;color:#475569;line-height:1.6;">
-              Sphere English hesabın için <strong>şifre sıfırlama talebi</strong> aldık.
+              ${opts.sentByAdmin
+                ? "Sphere English ekibi hesabın için bir <strong>şifre belirleme bağlantısı</strong> gönderdi."
+                : "Sphere English hesabın için <strong>şifre sıfırlama talebi</strong> aldık."}
               Aşağıdaki butona tıklayarak yeni bir şifre belirleyebilirsin.
             </p>
 

@@ -172,6 +172,30 @@ export default function AdminUsers() {
     }
   };
 
+  // Kullanıcıya şifre sıfırlama bağlantısı gönder (şifresi değişmez; kendi belirler)
+  const [resetBusyId, setResetBusyId] = useState<number | null>(null);
+  const [resetResult, setResetResult] = useState<{ name: string; email: string; emailSent: boolean; emailError?: string; resetUrl: string; ttlHours: number } | null>(null);
+  const [resetCopied, setResetCopied] = useState(false);
+  const sendResetLink = async (user: User) => {
+    if (!confirm(`${user.firstName} ${user.lastName} (${user.email}) adresine şifre sıfırlama bağlantısı gönderilsin mi?`)) return;
+    setResetBusyId(user.id);
+    try {
+      const token = localStorage.getItem("sphere_token");
+      const res = await fetch(`${API}/admin/users/${user.id}/send-reset-link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || "Bağlantı gönderilemedi");
+      setResetCopied(false);
+      setResetResult({ name: `${user.firstName} ${user.lastName}`, email: d.email, emailSent: !!d.emailSent, emailError: d.emailError, resetUrl: d.resetUrl, ttlHours: d.ttlHours });
+    } catch (e: any) {
+      toast({ title: "Hata", description: e.message, variant: "destructive" });
+    } finally {
+      setResetBusyId(null);
+    }
+  };
+
   const handleDelete = async (id: number) => {
     if (confirm("Bu kullanıcıyı silmek istediğinize emin misiniz?")) {
       await deleteMutation.mutateAsync({ id });
@@ -301,6 +325,9 @@ export default function AdminUsers() {
                       </Button>
                       <Button variant="ghost" size="icon" title="Şifre Değiştir" onClick={() => openPasswordChange(user as User)}>
                         <KeyRound size={16} />
+                      </Button>
+                      <Button variant="ghost" size="icon" title="Şifre sıfırlama bağlantısı gönder" disabled={resetBusyId === user.id} onClick={() => sendResetLink(user as User)}>
+                        <Mail size={16} />
                       </Button>
                       <Button
                         variant="ghost"
@@ -449,6 +476,34 @@ export default function AdminUsers() {
             <Button type="submit" className="flex-1" isLoading={isEditLoading}>Kaydet</Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Şifre sıfırlama bağlantısı sonucu */}
+      <Modal isOpen={!!resetResult} onClose={() => setResetResult(null)} title={`Şifre sıfırlama bağlantısı — ${resetResult?.name ?? ""}`}>
+        {resetResult && (
+          <div className="space-y-4">
+            {resetResult.emailSent ? (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-800">
+                Bağlantı <strong>{resetResult.email}</strong> adresine gönderildi. {resetResult.ttlHours} saat geçerli ve tek kullanımlık. Kullanıcının mevcut şifresi değişmedi.
+              </div>
+            ) : (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
+                E-posta gönderilemedi{resetResult.emailError ? `: ${resetResult.emailError}` : ""}. Bağlantı oluşturuldu; aşağıdan kopyalayıp kullanıcıya kendiniz iletebilirsiniz.
+              </div>
+            )}
+            <div>
+              <Label>Bağlantı (mail ulaşmazsa WhatsApp vb. ile iletmek için)</Label>
+              <div className="flex gap-2 mt-1">
+                <Input readOnly value={resetResult.resetUrl} onFocus={(e) => e.currentTarget.select()} className="text-xs" />
+                <Button type="button" variant="outline" onClick={() => { navigator.clipboard?.writeText(resetResult.resetUrl).then(() => setResetCopied(true)).catch(() => {}); }}>
+                  {resetCopied ? "Kopyalandı" : "Kopyala"}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1.5">Bu bağlantıyı açan kişi hesabın şifresini belirler; yalnızca hesap sahibine iletin.</p>
+            </div>
+            <Button type="button" className="w-full" onClick={() => setResetResult(null)}>Tamam</Button>
+          </div>
+        )}
       </Modal>
 
       {/* Şifre Değiştirme Modalı */}

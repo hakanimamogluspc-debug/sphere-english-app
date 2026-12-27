@@ -15,13 +15,15 @@ import bcrypt from "bcryptjs";
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
-import { generateToken } from "../middlewares/auth.js";
+import { generateToken, authMiddleware, requireRole, type AuthRequest } from "../middlewares/auth.js";
 import { sendPasswordResetMail } from "../lib/forgot-password-mail.js";
 
 const router = Router();
 
 const RESET_TOKEN_TTL_HOURS = 1;
 const RESET_TOKEN_TTL_MS = RESET_TOKEN_TTL_HOURS * 60 * 60 * 1000;
+// Yöneticinin panelden gönderdiği bağlantı daha uzun geçerli: kullanıcı maili hemen görmeyebilir
+const ADMIN_RESET_TTL_HOURS = 24;
 const LMS_BASE_URL = process.env["LMS_BASE_URL"] ?? "https://app.sphereenglish.com";
 
 // ─── Token bilgisi: geçerli mi? hangi email? ─────────────────────────────
@@ -183,6 +185,44 @@ router.post("/auth/forgot-password", async (req: Request, res: Response) => {
     console.error("[auth/forgot-password] HATA:", e?.message);
     // Hatayı bile gizle — kullanıcıya generic mesaj
     return res.json(genericResponse);
+  }
+});
+
+// ─── YÖNETİCİ: kullanıcıya şifre sıfırlama bağlantısı gönder ─────────────
+// Admin → Kullanıcılar ekranındaki "Sıfırlama bağlantısı gönder" düğmesi. Kullanıcının mevcut şifresi DEĞİŞMEZ;
+// kullanıcı bağlantıya tıklayıp kendi şifresini belirler. Bağlantı 24 saat geçerli ve tek kullanımlık.
+// Yanıtta bağlantının kendisi de döner: mail ulaşmazsa yönetici WhatsApp vb. ile iletebilir.
+router.post("/admin/users/:id/send-reset-link", authMiddleware, requireRole("admin"), async (req: AuthRequest, res: Response) => {
+  const id = parseInt(String(req.params.id ?? ""), 10);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Kullanıcı geçersiz" });
+  try {
+    const rows = await db.execute(sql`SELECT id, email, first_name, last_name FROM users WHERE id = ${id} LIMIT 1`);
+    const user = (rows.rows ?? rows)[0] as any;
+    if (!user) return res.status(404).json({ error: "Kullanıcı bulunamadı" });
+    if (!user.email) return res.status(400).json({ error: "Kullanıcının e-posta adresi yok" });
+
+    const token = crypto.randomBytes(32).toString("base64url");
+    const expiresAt = new Date(Date.now() + ADMIN_RESET_TTL_HOURS * 60 * 60 * 1000).toISOString();
+    await db.execute(sql`
+      INSERT INTO account_setup_tokens (user_id, token, purpose, expires_at)
+      VALUES (${user.id}, ${token}, 'reset', ${expiresAt})
+    `);
+    const resetUrl = `${LMS_BASE_URL.replace(/\/$/, "")}/sifre-belirle?token=${encodeURIComponent(token)}`;
+
+    // Yönetici sonucu görsün diye mail beklenir (şifremi unuttum akışından farklı olarak)
+    const result = await sendPasswordResetMail({
+      buyerEmail: user.email,
+      buyerName: `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim() || null,
+      resetUrl,
+      ttlHours: ADMIN_RESET_TTL_HOURS,
+      sentByAdmin: true,
+    }).catch((e: any) => ({ ok: false, error: String(e?.message ?? e) }));
+    console.info(`[admin/send-reset-link] admin=${req.userId} user=${user.id} mail=${result.ok ? "gönderildi" : "BAŞARISIZ: " + result.error}`);
+
+    return res.json({ ok: true, emailSent: result.ok, emailError: result.ok ? undefined : result.error, email: user.email, resetUrl, ttlHours: ADMIN_RESET_TTL_HOURS });
+  } catch (e: any) {
+    console.error("[admin/send-reset-link] HATA:", e?.message);
+    return res.status(500).json({ error: "Bağlantı oluşturulamadı: " + e?.message });
   }
 });
 
