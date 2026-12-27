@@ -9,6 +9,7 @@ import HomeworkFormView, {
 /**
  * Eğitmen → Ödevler.
  *   1. PDF yükle → yapay zekâ doldurulabilir forma çevirir (bir iki dakika sürebilir).
+ *      İstenirse çevrilmeden "yalnızca PDF" olarak da gönderilir (okuma metni vb.): öğrenci okur, "tamamladım" der.
  *   2. Formu kontrol et / düzelt (öğrenciye atanana kadar düzenlenebilir).
  *   3. Öğrencileri seç ve gönder.
  *   4. Öğrenci gönderince e-posta gelir (doldurulmuş ödev PDF ekte); buradan yorum + puan verilir.
@@ -16,14 +17,14 @@ import HomeworkFormView, {
 
 interface HwListItem {
   id: number; title: string; status: "processing" | "ready" | "failed"; error: string | null;
-  pdfFilename: string | null; createdAt: string; assigned: number; waiting: number; graded: number;
+  pdfFilename: string | null; createdAt: string; assigned: number; waiting: number; graded: number; mode: "form" | "pdf";
 }
 interface Assignment {
   id: number; studentId: number; studentName: string; studentEmail?: string;
   status: "assigned" | "submitted" | "graded"; assignedAt: string; submittedAt: string | null; gradedAt: string | null;
   score: number | null; feedback: string | null;
 }
-interface HwDetail { id: number; title: string; status: HwListItem["status"]; error: string | null; pdfFilename: string | null; form: HwForm; formLocked: boolean }
+interface HwDetail { mode: "form" | "pdf"; id: number; title: string; status: HwListItem["status"]; error: string | null; pdfFilename: string | null; form: HwForm; formLocked: boolean }
 interface Student { id: number; firstName: string; lastName: string; email: string }
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
@@ -50,6 +51,7 @@ function List({ onOpen }: { onOpen: (id: number) => void }) {
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [pdfOnly, setPdfOnly] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => hwFetch("/teacher/homework").then((d) => setItems(d.homework)).catch((e) => setErr(e.message)), []);
@@ -69,8 +71,9 @@ function List({ onOpen }: { onOpen: (id: number) => void }) {
       const fd = new FormData();
       fd.append("title", title.trim());
       fd.append("file", file);
+      fd.append("mode", pdfOnly ? "pdf" : "form");
       const d = await hwFetch("/teacher/homework", { method: "POST", body: fd });
-      setCreating(false); setTitle(""); setFile(null);
+      setCreating(false); setTitle(""); setFile(null); setPdfOnly(false);
       onOpen(d.id);
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   }
@@ -109,9 +112,16 @@ function List({ onOpen }: { onOpen: (id: number) => void }) {
             </label>
             <p className="text-[11px] text-slate-400 mt-1">Metni seçilebilen PDF'ler en iyi sonucu verir; taranmış (fotoğraf) sayfalar eksik okunabilir.</p>
           </div>
+          <label className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 cursor-pointer">
+            <input type="checkbox" checked={pdfOnly} onChange={(e) => setPdfOnly(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#1e3a6e]" />
+            <span className="text-sm text-slate-700">
+              <span className="font-semibold">Forma çevirme, yalnızca PDF olarak gönder</span>
+              <span className="block text-xs text-slate-500 mt-0.5">Okuma metni gibi soru içermeyen ödevler için. Öğrenci PDF'i okur, "Tamamladım" der; isterse size not yazar.</span>
+            </span>
+          </label>
           <div className="flex justify-end">
             <button onClick={create} disabled={busy} className="px-5 py-2 rounded-lg bg-[#1e3a6e] text-white text-sm font-bold inline-flex items-center gap-2 disabled:opacity-50">
-              {busy && <Loader2 size={15} className="animate-spin" />} Yükle ve forma çevir
+              {busy && <Loader2 size={15} className="animate-spin" />} {pdfOnly ? "Yükle" : "Yükle ve forma çevir"}
             </button>
           </div>
         </div>
@@ -129,7 +139,7 @@ function List({ onOpen }: { onOpen: (id: number) => void }) {
               <div className="text-xs text-slate-500 mt-0.5">
                 {h.status === "processing" && <span className="inline-flex items-center gap-1 text-[#0e7da6] font-semibold"><Loader2 size={12} className="animate-spin" /> Forma çevriliyor…</span>}
                 {h.status === "failed" && <span className="text-red-600 font-semibold">Çevrilemedi · açıp yeniden deneyin</span>}
-                {h.status === "ready" && (h.assigned === 0 ? "Hazır · henüz kimseye atanmadı" : `${h.assigned} öğrenciye atandı · ${h.graded} değerlendirildi`)}
+                {h.status === "ready" && <>{h.mode === "pdf" ? "Yalnızca PDF · " : ""}{h.assigned === 0 ? "Hazır · henüz kimseye atanmadı" : `${h.assigned} öğrenciye atandı · ${h.graded} değerlendirildi`}</>}
               </div>
             </div>
             {h.waiting > 0 && <span className="shrink-0 rounded-full bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-1">{h.waiting} teslim bekliyor</span>}
@@ -185,7 +195,7 @@ function Detail({ id, initialSubmission, onBack }: { id: number; initialSubmissi
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
           <h1 className="text-2xl font-extrabold text-[#1e3a6e]">{hw.title}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{total} soru · {assignments.length} öğrenci</p>
+          <p className="text-sm text-slate-500 mt-0.5">{hw.mode === "pdf" ? "Yalnızca PDF" : `${total} soru`} · {assignments.length} öğrenci</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => openPdf(`/teacher/homework/${id}/pdf`, hw.pdfFilename ?? "odev.pdf").catch((e) => setErr(e.message))}
@@ -225,7 +235,23 @@ function Detail({ id, initialSubmission, onBack }: { id: number; initialSubmissi
               </div>
             </div>
           )}
-          {hw.status === "ready" && !editing && (
+          {hw.status === "ready" && hw.mode === "pdf" && !editing && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6">
+              <div className="font-bold text-[#1e3a6e]">Bu ödev yalnızca PDF olarak gönderilir</div>
+              <p className="text-sm text-slate-600 mt-1 leading-relaxed">
+                Forma çevrilmedi. Öğrenci PDF'i uygulamada açıp okur, "Tamamladım" diyerek size bildirir ve isterse not yazar.
+                Tamamladığında e-posta alırsınız; yorum ve puan verebilirsiniz.
+              </p>
+              <div className="flex gap-2 mt-4 flex-wrap">
+                <button onClick={() => { setTab("students"); setPicker(true); }} className="px-5 py-2.5 rounded-lg bg-[#1e3a6e] text-white text-sm font-bold inline-flex items-center gap-2"><UserPlus size={16} /> Öğrencilere gönder</button>
+                {!hw.formLocked && (
+                  <button onClick={() => { if (window.confirm("PDF doldurulabilir forma çevrilsin mi? Bir iki dakika sürebilir.")) act(() => hwFetch(`/teacher/homework/${id}/retry`, { method: "POST" })); }}
+                    className="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold inline-flex items-center gap-2"><RefreshCw size={15} /> Forma çevir</button>
+                )}
+              </div>
+            </div>
+          )}
+          {hw.status === "ready" && hw.mode !== "pdf" && !editing && (
             <>
               <div className="mb-3 rounded-xl bg-[#e8eef8] px-4 py-3 text-sm text-slate-700 flex items-center justify-between gap-3 flex-wrap">
                 <span>
@@ -456,7 +482,7 @@ function StudentPicker({ assignedIds, onAssign, onClose }: { assignedIds: number
 
 // ─── Teslim: cevaplar + değerlendirme ──────────────────────────────────────
 function SubmissionModal({ aid, onClose, onSaved }: { aid: number; onClose: () => void; onSaved: () => void }) {
-  const [a, setA] = useState<(Assignment & { title: string }) | null>(null);
+  const [a, setA] = useState<(Assignment & { title: string; mode?: "form" | "pdf" }) | null>(null);
   const [form, setForm] = useState<HwForm>({ sections: [] });
   const [answers, setAnswers] = useState<HwAnswers>({});
   const [feedback, setFeedback] = useState("");
@@ -491,7 +517,7 @@ function SubmissionModal({ aid, onClose, onSaved }: { aid: number; onClose: () =
             {a && <p className="text-xs text-slate-500 truncate">{a.title} · {fmt(a.submittedAt)}</p>}
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {a && a.status !== "assigned" && (
+            {a && a.status !== "assigned" && a.mode !== "pdf" && (
               <button onClick={() => openPdf(`/teacher/homework/assignments/${aid}/pdf`, "odev-teslim.pdf").catch((e) => setErr(e.message))}
                 className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-[#1e3a6e] inline-flex items-center gap-1.5"><Download size={13} /> PDF</button>
             )}
@@ -501,7 +527,16 @@ function SubmissionModal({ aid, onClose, onSaved }: { aid: number; onClose: () =
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {!a && !err && <div className="py-12 text-center"><Loader2 className="w-7 h-7 animate-spin text-[#13a9e0] mx-auto" /></div>}
           {a && a.status === "assigned" && <p className="text-sm text-slate-500">Öğrenci ödevi henüz göndermedi.</p>}
-          {a && a.status !== "assigned" && <HomeworkFormView form={form} answers={answers} readOnly />}
+          {a && a.status !== "assigned" && a.mode !== "pdf" && <HomeworkFormView form={form} answers={answers} readOnly />}
+          {a && a.status !== "assigned" && a.mode === "pdf" && (
+            <div>
+              <p className="text-sm font-semibold text-emerald-700">Öğrenci ödevi tamamladığını bildirdi.</p>
+              <div className="mt-3 rounded-xl bg-[#e8eef8] px-4 py-3">
+                <div className="text-[11px] font-bold tracking-wider uppercase text-[#0e7da6]">Öğrencinin notu</div>
+                <p className="text-[15px] text-slate-800 leading-relaxed whitespace-pre-wrap mt-1">{typeof answers._note === "string" && answers._note ? answers._note : "Not yazmadı."}</p>
+              </div>
+            </div>
+          )}
         </div>
         {a && a.status !== "assigned" && (
           <div className="border-t border-slate-200 p-4 space-y-2.5 bg-slate-50 rounded-b-2xl">

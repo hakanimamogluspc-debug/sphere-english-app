@@ -11,7 +11,7 @@ import HomeworkFormView, { hwFetch, openPdf, questionCount, unanswered, type HwA
  */
 
 interface Item {
-  id: number; title: string; status: "assigned" | "submitted" | "graded";
+  id: number; title: string; status: "assigned" | "submitted" | "graded"; mode?: "form" | "pdf";
   assignedAt: string; submittedAt: string | null; gradedAt: string | null; score: number | null; teacherName: string;
 }
 interface Detail extends Item { feedback: string | null }
@@ -71,13 +71,17 @@ function HomeworkDetail({ aid }: { aid: number }) {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [sending, setSending] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [note, setNote] = useState("");
   const latest = useRef<HwAnswers>({});
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(() => {
     hwFetch(`/student/homework/${aid}`)
-      .then((d) => { setA(d.assignment); setForm(d.form); setAnswers(d.answers ?? {}); latest.current = d.answers ?? {}; })
+      .then((d) => {
+        setA(d.assignment); setForm(d.form); setAnswers(d.answers ?? {}); latest.current = d.answers ?? {};
+        setNote(typeof d.answers?._note === "string" ? d.answers._note : "");
+      })
       .catch((e) => setErr(e.message));
   }, [aid]);
   useEffect(() => { load(); }, [load]);
@@ -114,7 +118,7 @@ function HomeworkDetail({ aid }: { aid: number }) {
     if (timer.current) clearTimeout(timer.current);
     dirty.current = false;
     try {
-      await hwFetch(`/student/homework/${aid}/submit`, { method: "POST", body: JSON.stringify({ answers: latest.current }) });
+      await hwFetch(`/student/homework/${aid}/submit`, { method: "POST", body: JSON.stringify({ answers: latest.current, note }) });
       setConfirm(false);
       load();
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -129,6 +133,7 @@ function HomeworkDetail({ aid }: { aid: number }) {
   if (!a) return <div className="py-16 text-center"><Loader2 className="w-7 h-7 animate-spin text-[#13a9e0] mx-auto" /></div>;
 
   const editable = a.status === "assigned";
+  const pdfOnly = a.mode === "pdf"; // forma çevrilmemiş ödev: PDF okunur, "tamamladım" denir
   const total = questionCount(form);
   const missing = unanswered(form, answers);
 
@@ -161,25 +166,44 @@ function HomeworkDetail({ aid }: { aid: number }) {
         </div>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
-        <HomeworkFormView form={form} answers={answers} onChange={editable ? change : undefined} readOnly={!editable} />
-      </div>
+      {!pdfOnly && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+          <HomeworkFormView form={form} answers={answers} onChange={editable ? change : undefined} readOnly={!editable} />
+        </div>
+      )}
+
+      {pdfOnly && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          <p className="text-[15px] text-slate-700 leading-relaxed">Bu ödev bir PDF. Açıp oku{editable ? "; bitirince aşağıdan eğitmenine bildir." : "."}</p>
+          <button onClick={() => openPdf(`/student/homework/${aid}/pdf`).catch((e) => setErr(e.message))}
+            className="mt-3 w-full sm:w-auto rounded-xl bg-[#1e3a6e] text-white font-bold text-sm px-5 py-3 inline-flex items-center justify-center gap-2">
+            <FileText size={16} /> Ödev PDF'ini aç
+          </button>
+          <label className="block text-[13.5px] font-semibold text-slate-700 mt-5 mb-1.5" htmlFor="hw-note">
+            Eğitmenine notun <span className="font-medium text-slate-500">(isteğe bağlı)</span>
+          </label>
+          <textarea id="hw-note" rows={4} maxLength={3000} disabled={!editable} value={note} onChange={(e) => setNote(e.target.value)}
+            placeholder={editable ? "Anlamadığın yer, sormak istediğin bir şey…" : ""}
+            className="w-full rounded-xl border-[1.5px] border-slate-200 bg-white px-3 py-2.5 text-[15px] text-slate-900 outline-none focus:border-[#13a9e0] disabled:bg-slate-50 disabled:text-slate-700" />
+          {!editable && !note && <p className="text-[12.5px] text-slate-500 mt-1">Not yazmadın.</p>}
+        </div>
+      )}
 
       {editable && (
         <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-3" style={{ paddingBottom: "calc(12px + env(safe-area-inset-bottom))" }}>
           <div className="max-w-3xl mx-auto flex items-center gap-3">
             <div className="flex-1 min-w-0 text-xs text-slate-500">
-              <div className="font-semibold text-slate-700">{total - missing.length} / {total} soru cevaplandı</div>
-              <div>
+              <div className="font-semibold text-slate-700">{pdfOnly ? "PDF'i okuduktan sonra gönder" : `${total - missing.length} / ${total} soru cevaplandı`}</div>
+              <div className={pdfOnly ? "hidden" : ""}>
                 {saveState === "saving" && "Taslak kaydediliyor…"}
                 {saveState === "saved" && "Taslak kaydedildi"}
                 {saveState === "error" && <span className="text-red-600">Taslak kaydedilemedi; bağlantını kontrol et</span>}
                 {saveState === "idle" && "Yazdıkların kendiliğinden kaydedilir"}
               </div>
             </div>
-            <button onClick={() => setConfirm(true)} disabled={total - missing.length === 0}
+            <button onClick={() => setConfirm(true)} disabled={!pdfOnly && total - missing.length === 0}
               className="rounded-xl bg-[#1e3a6e] text-white font-bold text-sm px-5 py-3 inline-flex items-center gap-2 disabled:opacity-40">
-              <Send size={16} /> Gönder
+              <Send size={16} /> {pdfOnly ? "Tamamladım" : "Gönder"}
             </button>
           </div>
         </div>
@@ -188,10 +212,10 @@ function HomeworkDetail({ aid }: { aid: number }) {
       {confirm && (
         <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center p-4" onClick={() => !sending && setConfirm(false)}>
           <div className="w-full max-w-md rounded-2xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-extrabold text-[#1e3a6e]">Ödevi gönder</h2>
+            <h2 className="text-lg font-extrabold text-[#1e3a6e]">{pdfOnly ? "Ödevi tamamladın mı?" : "Ödevi gönder"}</h2>
             <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
-              Gönderdikten sonra cevaplarını değiştiremezsin.
-              {missing.length > 0 && (
+              {pdfOnly ? "Eğitmenine ödevi tamamladığın bildirilecek. Sonradan geri alamazsın." : "Gönderdikten sonra cevaplarını değiştiremezsin."}
+              {!pdfOnly && missing.length > 0 && (
                 <span className="block mt-2 font-semibold text-amber-700">
                   {missing.length} soru boş: {missing.slice(0, 12).join(", ")}{missing.length > 12 ? "…" : ""}
                 </span>

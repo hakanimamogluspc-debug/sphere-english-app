@@ -4,7 +4,8 @@
  *
  * Eğitmen (teacher | admin) — eğitmen yalnızca kendi ödevlerini ve kendi gruplarındaki öğrencileri görür:
  *   GET    /teacher/homework                         → ödevlerim + sayılar
- *   POST   /teacher/homework                         → (multipart: title, file) oluştur, forma çevirmeyi başlat
+ *   POST   /teacher/homework                         → (multipart: title, file, mode) oluştur; mode=form ise forma çevirmeyi başlat,
+ *                                                       mode=pdf ise çevirmeden hazır (okuma metni vb.: öğrenci okur, "tamamladım" der)
  *   GET    /teacher/homework/:id                     → form + atamalar
  *   PATCH  /teacher/homework/:id                     → başlık / form (form yalnızca kimseye atanmadıysa)
  *   POST   /teacher/homework/:id/retry               → PDF'i yeniden forma çevir
@@ -58,7 +59,7 @@ async function ownedHomework(req: AuthRequest, id: number) {
 /** Atama + ödevi; eğitmen kendi ödevinin atamasını görür */
 async function ownedAssignment(req: AuthRequest, aid: number) {
   const r = await pool.query(
-    `SELECT a.*, h.title, h.form, h.teacher_id, u.first_name, u.last_name, u.email AS student_email
+    `SELECT a.*, h.title, h.form, h.mode, h.teacher_id, u.first_name, u.last_name, u.email AS student_email
        FROM homework_assignments a
        JOIN homework h ON h.id = a.homework_id
        JOIN users u ON u.id = a.student_id
@@ -122,7 +123,7 @@ function mapAssignment(a: any) {
 router.get("/teacher/homework", authMiddleware, teacherOnly, async (req: AuthRequest, res) => {
   const all = req.userRole === "admin";
   const r = await pool.query(
-    `SELECT h.id, h.title, h.status, h.error, h.pdf_filename, h.created_at,
+    `SELECT h.id, h.title, h.status, h.error, h.pdf_filename, h.created_at, h.mode,
             COALESCE(jsonb_array_length(h.form->'sections'), 0) AS section_count,
             (SELECT COUNT(*) FROM homework_assignments a WHERE a.homework_id = h.id)::int AS assigned,
             (SELECT COUNT(*) FROM homework_assignments a WHERE a.homework_id = h.id AND a.status = 'submitted')::int AS waiting,
@@ -133,7 +134,7 @@ router.get("/teacher/homework", authMiddleware, teacherOnly, async (req: AuthReq
   );
   res.json({
     homework: r.rows.map((h: any) => ({
-      id: h.id, title: h.title, status: h.status, error: h.error, pdfFilename: h.pdf_filename, createdAt: h.created_at,
+      id: h.id, title: h.title, status: h.status, error: h.error, pdfFilename: h.pdf_filename, createdAt: h.created_at, mode: h.mode,
       assigned: h.assigned, waiting: h.waiting, graded: h.graded,
     })),
   });
@@ -163,14 +164,16 @@ router.post("/teacher/homework", authMiddleware, teacherOnly, (req: AuthRequest,
   } else {
     b64 = file.buffer.toString("base64");
   }
+  // mode=pdf: forma çevrilmez (yapay zekâ çağrısı yok), ödev hemen atanabilir
+  const pdfOnly = req.body?.mode === "pdf";
   const r = await pool.query(
-    `INSERT INTO homework (teacher_id, title, pdf_filename, pdf_storage_key, pdf_base64, status)
-     VALUES ($1, $2, $3, $4, $5, 'processing') RETURNING id`,
-    [req.userId, title, filename, key, b64],
+    `INSERT INTO homework (teacher_id, title, pdf_filename, pdf_storage_key, pdf_base64, status, mode, form)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb) RETURNING id`,
+    [req.userId, title, filename, key, b64, pdfOnly ? "ready" : "processing", pdfOnly ? "pdf" : "form", pdfOnly ? JSON.stringify({ sections: [] }) : null],
   );
   const id = Number(r.rows[0].id);
-  startExtraction(id, file.buffer, title);
-  return res.status(201).json({ id, status: "processing" });
+  if (!pdfOnly) startExtraction(id, file.buffer, title);
+  return res.status(201).json({ id, status: pdfOnly ? "ready" : "processing", mode: pdfOnly ? "pdf" : "form" });
 });
 
 router.get("/teacher/homework/:id", authMiddleware, teacherOnly, async (req: AuthRequest, res) => {
@@ -183,7 +186,7 @@ router.get("/teacher/homework/:id", authMiddleware, teacherOnly, async (req: Aut
   );
   return res.json({
     homework: {
-      id: h.id, title: h.title, status: h.status, error: h.error, pdfFilename: h.pdf_filename, createdAt: h.created_at,
+      id: h.id, title: h.title, status: h.status, error: h.error, pdfFilename: h.pdf_filename, createdAt: h.created_at, mode: h.mode,
       form: h.form ?? { sections: [] },
       // Öğrenciye atandıktan sonra sorular değiştirilemez (verilmiş cevaplar anlamını yitirir)
       formLocked: a.rows.length > 0,
@@ -208,7 +211,7 @@ router.patch("/teacher/homework/:id", authMiddleware, teacherOnly, async (req: A
     const form = sanitizeForm(req.body.form);
     if (questionCount(form) === 0) return res.status(400).json({ error: "Formda en az bir soru olmalı" });
     vals.push(JSON.stringify(form)); sets.push(`form = $${vals.length}::jsonb`);
-    sets.push(`status = 'ready'`, `error = NULL`);
+    sets.push(`status = 'ready'`, `error = NULL`, `mode = 'form'`);
   }
   if (!sets.length) return res.status(400).json({ error: "Değişiklik yok" });
   vals.push(h.id);
@@ -223,7 +226,8 @@ router.post("/teacher/homework/:id/retry", authMiddleware, teacherOnly, async (r
   const c = await pool.query(`SELECT 1 FROM homework_assignments WHERE homework_id = $1 LIMIT 1`, [h.id]);
   if (c.rows.length) return res.status(409).json({ error: "Bu ödev öğrencilere atandı; yeniden çevrilemez." });
   const pdf = await readPdf(h);
-  await pool.query(`UPDATE homework SET status = 'processing', error = NULL, updated_at = NOW() WHERE id = $1`, [h.id]);
+  // PDF olarak yüklenmiş ödev de sonradan forma çevrilebilir
+  await pool.query(`UPDATE homework SET status = 'processing', mode = 'form', error = NULL, updated_at = NOW() WHERE id = $1`, [h.id]);
   startExtraction(h.id, pdf, h.title);
   return res.json({ ok: true, status: "processing" });
 });
@@ -245,7 +249,7 @@ router.get("/teacher/homework/:id/pdf", authMiddleware, teacherOnly, async (req:
 router.post("/teacher/homework/:id/assign", authMiddleware, teacherOnly, async (req: AuthRequest, res) => {
   const h = await ownedHomework(req, Number(req.params.id));
   if (!h) return res.status(404).json({ error: "Ödev bulunamadı" });
-  if (h.status !== "ready" || questionCount(sanitizeForm(h.form)) === 0) {
+  if (h.status !== "ready" || (h.mode !== "pdf" && questionCount(sanitizeForm(h.form)) === 0)) {
     return res.status(409).json({ error: "Ödev formu henüz hazır değil" });
   }
   const ids = [...new Set((Array.isArray(req.body?.studentIds) ? req.body.studentIds : []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0))] as number[];
@@ -282,7 +286,7 @@ router.get("/teacher/homework/assignments/:aid", authMiddleware, teacherOnly, as
   const a = await ownedAssignment(req, Number(req.params.aid));
   if (!a) return res.status(404).json({ error: "Atama bulunamadı" });
   return res.json({
-    assignment: { ...mapAssignment(a), homeworkId: a.homework_id, title: a.title },
+    assignment: { ...mapAssignment(a), homeworkId: a.homework_id, title: a.title, mode: a.mode },
     form: a.form ?? { sections: [] },
     // Taslak cevaplar eğitmene gösterilmez; yalnızca gönderilmiş ödevin cevapları
     answers: a.status === "assigned" ? {} : (a.answers ?? {}),
@@ -304,6 +308,7 @@ router.get("/teacher/homework/assignments/:aid/pdf", authMiddleware, teacherOnly
   const a = await ownedAssignment(req, Number(req.params.aid));
   if (!a) return res.status(404).json({ error: "Atama bulunamadı" });
   if (a.status === "assigned") return res.status(409).json({ error: "Öğrenci ödevi henüz göndermedi" });
+  if (a.mode === "pdf") return res.status(409).json({ error: "Bu ödev form değil; doldurulmuş PDF yok." });
   const { buf, name } = await filledPdfFor(a);
   return sendPdf(res, buf, name);
 });
@@ -336,9 +341,28 @@ router.post("/teacher/homework/assignments/:aid/grade", authMiddleware, teacherO
 
 // ─── Öğrenci ──────────────────────────────────────────────────────────────
 
+/** PDF ödevinde (form yok) öğrencinin eğitmene notu answers içinde bu anahtarla saklanır */
+const NOTE_KEY = "_note";
+function pdfModeAnswers(body: any): HomeworkAnswers {
+  const note = (typeof body?.note === "string" ? body.note : "").trim().slice(0, 3000);
+  return note ? { [NOTE_KEY]: note } : {};
+}
+
+function submissionMailHtml(o: { heading: string; lines: string[]; link: string }): string {
+  return `<!DOCTYPE html><html lang="tr"><body style="margin:0;padding:24px 12px;background:#eef2f7;font-family:Arial,sans-serif;color:#1e293b">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table role="presentation" width="600" style="max-width:600px;width:100%;background:#fff;border-radius:14px;overflow:hidden">
+<tr><td style="background:#1e3a6e;padding:26px 28px"><div style="font-size:11px;letter-spacing:2px;color:#4dcfff;font-weight:700">ÖDEV TESLİMİ</div>
+<div style="font-size:21px;font-weight:700;color:#fff;margin-top:6px">${o.heading}</div></td></tr>
+<tr><td style="padding:24px 28px;font-size:15px;line-height:1.6">
+${o.lines.map((l) => `<p style="margin:0 0 10px">${l}</p>`).join("")}
+<a href="${o.link}" style="display:inline-block;margin-top:8px;background:#1e3a6e;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px">Ödevi değerlendir</a>
+</td></tr></table></td></tr></table></body></html>`;
+}
+
 async function myAssignment(req: AuthRequest, aid: number) {
   const r = await pool.query(
-    `SELECT a.*, h.title, h.form, h.teacher_id, h.pdf_storage_key, h.pdf_base64, h.pdf_filename,
+    `SELECT a.*, h.title, h.form, h.mode, h.teacher_id, h.pdf_storage_key, h.pdf_base64, h.pdf_filename,
             u.first_name, u.last_name,
             t.first_name AS t_first, t.last_name AS t_last, t.email AS t_email
        FROM homework_assignments a
@@ -352,7 +376,7 @@ async function myAssignment(req: AuthRequest, aid: number) {
 
 router.get("/student/homework", authMiddleware, async (req: AuthRequest, res) => {
   const r = await pool.query(
-    `SELECT a.id, a.status, a.created_at, a.submitted_at, a.graded_at, a.score, h.title,
+    `SELECT a.id, a.status, a.created_at, a.submitted_at, a.graded_at, a.score, h.title, h.mode,
             t.first_name AS t_first, t.last_name AS t_last
        FROM homework_assignments a
        JOIN homework h ON h.id = a.homework_id
@@ -362,7 +386,7 @@ router.get("/student/homework", authMiddleware, async (req: AuthRequest, res) =>
   );
   res.json({
     homework: r.rows.map((a: any) => ({
-      id: a.id, title: a.title, status: a.status, assignedAt: a.created_at, submittedAt: a.submitted_at,
+      id: a.id, title: a.title, mode: a.mode, status: a.status, assignedAt: a.created_at, submittedAt: a.submitted_at,
       gradedAt: a.graded_at, score: a.score, teacherName: fullName({ first_name: a.t_first, last_name: a.t_last }),
     })),
   });
@@ -373,7 +397,7 @@ router.get("/student/homework/:aid", authMiddleware, async (req: AuthRequest, re
   if (!a) return res.status(404).json({ error: "Ödev bulunamadı" });
   return res.json({
     assignment: {
-      id: a.id, title: a.title, status: a.status, assignedAt: a.created_at, submittedAt: a.submitted_at, gradedAt: a.graded_at,
+      id: a.id, title: a.title, mode: a.mode, status: a.status, assignedAt: a.created_at, submittedAt: a.submitted_at, gradedAt: a.graded_at,
       score: a.status === "graded" ? a.score : null, feedback: a.status === "graded" ? a.feedback : null,
       teacherName: fullName({ first_name: a.t_first, last_name: a.t_last }),
     },
@@ -386,7 +410,7 @@ router.put("/student/homework/:aid/draft", authMiddleware, async (req: AuthReque
   const a = await myAssignment(req, Number(req.params.aid));
   if (!a) return res.status(404).json({ error: "Ödev bulunamadı" });
   if (a.status !== "assigned") return res.status(409).json({ error: "Bu ödev gönderildi; artık değiştirilemez." });
-  const answers = sanitizeAnswers(sanitizeForm(a.form), req.body?.answers);
+  const answers = a.mode === "pdf" ? pdfModeAnswers(req.body) : sanitizeAnswers(sanitizeForm(a.form), req.body?.answers);
   await pool.query(`UPDATE homework_assignments SET answers = $2::jsonb, updated_at = NOW() WHERE id = $1`, [a.id, JSON.stringify(answers)]);
   return res.json({ ok: true });
 });
@@ -394,9 +418,11 @@ router.put("/student/homework/:aid/draft", authMiddleware, async (req: AuthReque
 router.post("/student/homework/:aid/submit", authMiddleware, async (req: AuthRequest, res) => {
   const a = await myAssignment(req, Number(req.params.aid));
   if (!a) return res.status(404).json({ error: "Ödev bulunamadı" });
+  const pdfOnly = a.mode === "pdf";
   const form = sanitizeForm(a.form);
-  const answers = sanitizeAnswers(form, req.body?.answers);
-  if (Object.keys(answers).length === 0) return res.status(400).json({ error: "En az bir soruyu cevaplayın" });
+  // PDF ödevinde soru yok: öğrenci "tamamladım" der, isterse eğitmene not yazar
+  const answers = pdfOnly ? pdfModeAnswers(req.body) : sanitizeAnswers(form, req.body?.answers);
+  if (!pdfOnly && Object.keys(answers).length === 0) return res.status(400).json({ error: "En az bir soruyu cevaplayın" });
 
   // Tek seferlik: yalnızca 'assigned' durumundaki ödev gönderilebilir (çift tıklama / tekrar gönderim engeli)
   const up = await pool.query(
@@ -410,12 +436,22 @@ router.post("/student/homework/:aid/submit", authMiddleware, async (req: AuthReq
     try {
       if (!a.t_email) return;
       const studentName = fullName(a);
+      const link = `${appUrl()}/teacher/homework?odev=${a.homework_id}&teslim=${a.id}`;
+      if (pdfOnly) {
+        const note = typeof answers[NOTE_KEY] === "string" ? (answers[NOTE_KEY] as string) : "";
+        const r = await sendEmail(a.t_email, `Ödev tamamlandı: ${studentName} — ${a.title}`, submissionMailHtml({
+          heading: `${esc(studentName)} ödevini tamamladı`,
+          lines: [`<strong>Ödev:</strong> ${esc(a.title)}`, note ? `<strong>Öğrencinin notu:</strong><br>${esc(note).replace(/\n/g, "<br>")}` : "Öğrenci not yazmadı."],
+          link,
+        }));
+        if (!r.ok) console.error(`[homework] eğitmen maili gönderilemedi (atama ${a.id}):`, r.error);
+        return;
+      }
       const pdf = await renderFilledPdf({
         title: a.title, studentName, teacherName: fullName({ first_name: a.t_first, last_name: a.t_last }),
         submittedAt: new Date(up.rows[0].submitted_at), form, answers,
       });
       const missing = unansweredNumbers(form, answers);
-      const link = `${appUrl()}/teacher/homework?odev=${a.homework_id}&teslim=${a.id}`;
       const html = `<!DOCTYPE html><html lang="tr"><body style="margin:0;padding:24px 12px;background:#eef2f7;font-family:Arial,sans-serif;color:#1e293b">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="600" style="max-width:600px;width:100%;background:#fff;border-radius:14px;overflow:hidden">

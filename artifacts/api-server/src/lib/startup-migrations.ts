@@ -1387,6 +1387,8 @@ export async function runStartupMigrations() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     `CREATE INDEX IF NOT EXISTS homework_teacher_idx ON homework(teacher_id, created_at DESC)`,
+    // 'form' = PDF doldurulabilir forma çevrilir · 'pdf' = çevrilmez, öğrenci PDF'i okur ve "tamamladım" der (okuma metni vb.)
+    `ALTER TABLE homework ADD COLUMN IF NOT EXISTS mode VARCHAR(10) NOT NULL DEFAULT 'form'`,
     `CREATE TABLE IF NOT EXISTS homework_assignments (
       id SERIAL PRIMARY KEY,
       homework_id INTEGER NOT NULL REFERENCES homework(id) ON DELETE CASCADE,
