@@ -217,15 +217,21 @@ let extractor: FormExtractor = openaiExtractor;
 /** Testlerde gerçek model yerine sahte çıkarıcı */
 export function setHomeworkExtractorForTests(fn: FormExtractor | null) { extractor = fn ?? openaiExtractor; }
 
-/** Yüklenen dosya gerçekten okunabilir bir PDF mi; kaç sayfa? Değilse Türkçe hata fırlatır. */
+/**
+ * Yüklenen dosya PDF mi; kaç sayfa? PDF değilse ya da sınırı aşıyorsa Türkçe hata fırlatır.
+ * Sayfa sayısı okunamayan PDF'ler (yayınevi PDF'leri: kısıtlama/şifreleme, alışılmadık iç yapı) REDDEDİLMEZ, 0 döner:
+ * tarayıcı ve yapay zekâ bu dosyaları çoğunlukla açabilir; yalnızca bizim sayfa sayacımız açamıyordur.
+ */
 export async function inspectPdf(buf: Buffer): Promise<number> {
   if (buf.length > MAX_PDF_BYTES) throw new Error("PDF en fazla 10 MB olabilir.");
-  if (buf.subarray(0, 5).toString("latin1") !== "%PDF-") throw new Error("Dosya PDF değil.");
+  // Başlık dosyanın ilk baytlarında olmayabilir (bazı üreticiler öne birkaç bayt koyar)
+  if (!buf.subarray(0, 1024).toString("latin1").includes("%PDF-")) throw new Error("Dosya PDF değil.");
   let pages = 0;
   try {
-    pages = (await PDFDocument.load(buf, { ignoreEncryption: true })).getPageCount();
-  } catch {
-    throw new Error("PDF okunamadı (dosya bozuk ya da şifreli olabilir).");
+    pages = (await PDFDocument.load(buf, { ignoreEncryption: true, throwOnInvalidObject: false })).getPageCount();
+  } catch (e: any) {
+    console.warn("[homework] PDF sayfa sayısı okunamadı, dosya yine de kabul edildi:", e?.message);
+    return 0;
   }
   if (pages > MAX_PDF_PAGES) throw new Error(`PDF en fazla ${MAX_PDF_PAGES} sayfa olabilir (bu dosya ${pages} sayfa).`);
   return pages;
